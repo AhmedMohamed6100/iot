@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="night">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة تحكم المنزل الذكي — صباح / ليل</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    :root[data-theme="night"] {
+      --bg: #070d19;
+      --bg-grad: radial-gradient(circle at top right, #13223d 0%, #070d19 60%);
+      --card: rgba(17, 24, 39, 0.92);
+      --card-2: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+      --ok: #22c55e;
+      --ok-soft: rgba(34, 197, 94, 0.16);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.16);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.18);
+      --border: rgba(148, 163, 184, 0.16);
+      --console-bg: #050912;
+      --shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    :root[data-theme="day"] {
+      --bg: #f1f5f9;
+      --bg-grad: radial-gradient(circle at top right, #e0f2fe 0%, #f1f5f9 65%);
+      --card: rgba(255, 255, 255, 0.95);
+      --card-2: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.12);
+      --ok: #16a34a;
+      --ok-soft: rgba(22, 163, 74, 0.14);
+      --warn: #d97706;
+      --warn-soft: rgba(217, 119, 6, 0.15);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.14);
+      --border: rgba(15, 23, 42, 0.12);
+      --console-bg: #f8fafc;
+      --shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: "Segoe UI", Tahoma, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg-grad);
+      color: var(--text);
+      padding: 20px;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    .container {
+      max-width: 1340px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      border-radius: 18px;
+      padding: 18px 22px;
+      margin-bottom: 18px;
+    }
+
+    .title h1 {
+      margin: 0;
+      font-size: 21px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .title h1 i {
+      color: var(--accent);
+    }
+
+    .title p {
+      margin: 5px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .mode-switch button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 12px;
+      border-radius: 9px;
+      font-weight: 700;
+    }
+
+    .mode-switch button.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .badge {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge.ok {
+      color: var(--ok);
+      background: var(--ok-soft);
+      border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+    }
+
+    .badge.warn {
+      color: var(--warn);
+      background: var(--warn-soft);
+      border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+    }
+
+    .badge.danger {
+      color: var(--danger);
+      background: var(--danger-soft);
+      border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    button:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+
+    button:active {
+      transform: translateY(0);
+    }
+
+    .btn-accent {
+      background: var(--accent-soft);
+      border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+      color: var(--accent);
+    }
+
+    .btn-ok {
+      background: var(--ok-soft);
+      border-color: color-mix(in srgb, var(--ok) 50%, transparent);
+      color: var(--ok);
+    }
+
+    .btn-warn {
+      background: var(--warn-soft);
+      border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+      color: var(--warn);
+    }
+
+    .btn-danger {
+      background: var(--danger-soft);
+      border-color: color-mix(in srgb, var(--danger) 50%, transparent);
+      color: var(--danger);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .card-head h2 {
+      margin: 0;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-head h2 i {
+      color: var(--accent);
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .metric {
+      background: var(--card-2);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .metric span {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .metric strong {
+      display: block;
+      font-size: 16px;
+      margin-top: 3px;
+    }
+
+    .slider-box {
+      background: var(--card-2);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+
+    .slider-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .door-card {
+      grid-column: span 2;
+    }
+
+    @media (max-width: 820px) {
+      .door-card {
+        grid-column: span 1;
+      }
+    }
+
+    .door-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 720px) {
+      .door-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .pw-screen {
+      background: var(--console-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pw-digits {
+      font-family: monospace;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: 6px;
+      color: var(--accent);
+    }
+
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .keypad button {
+      padding: 12px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .console {
+      background: var(--console-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      height: 195px;
+      overflow-y: auto;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--muted);
+      direction: ltr;
+      text-align: left;
+    }
+
+    .console .live-tag {
+      color: var(--accent);
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title">
+        <h1><i class="fa-solid fa-house-signal"></i> لوحة تحكم المنزل الذكي</h1>
+        <p id="sourceHint">متابعة حية للقراءات وتحكم كامل بالغرف والباسورد مع وضع الصباح والليل</p>
+      </div>
+
+      <div class="top-bar">
+        <div class="mode-switch" role="group" aria-label="تبديل وضع الصباح والليل">
+          <button id="btnDay" onclick="setThemeMode('day')"><i class="fa-solid fa-sun"></i> وضع الصباح</button>
+          <button id="btnNight" class="active" onclick="setThemeMode('night')"><i class="fa-solid fa-moon"></i> وضع الليل</button>
+        </div>
+
+        <span id="mqttBadge" class="badge warn"><i class="fa-solid fa-wifi"></i> MQTT: اتصال...</span>
+        <span id="emergBadge" class="badge ok"><i class="fa-solid fa-shield-check"></i> النظام: طبيعي</span>
+        <button class="btn-danger" onclick="toggleEmergency(true)"><i class="fa-solid fa-triangle-exclamation"></i> طوارئ</button>
+        <button class="btn-ok" onclick="toggleEmergency(false)"><i class="fa-solid fa-circle-check"></i> عادي</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- النوم -->
+      <section class="card">
+        <div>
+          <div class="card-head">
+            <h2><i class="fa-solid fa-bed"></i> غرفة النوم</h2>
+            <span id="bedBadge" class="badge ok"><i class="fa-solid fa-check"></i> مستقر</span>
+          </div>
+          <div class="metrics">
+            <div class="metric"><span>حساس الحركة (PIR)</span><strong id="bedMotion">NONE</strong></div>
+            <div class="metric"><span>الليد (بدون صوت)</span><strong id="bedOut">OFF</strong></div>
+          </div>
+          <div class="actions" style="margin-bottom: 10px;">
+            <button class="btn-accent" onclick="simulateMotionToggle()"><i class="fa-solid fa-person-walking"></i> تبديل حركة محلية</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn-ok" onclick="setRoomMode('bedroom', 1)"><i class="fa-solid fa-power-off"></i> تشغيل</button>
+          <button class="btn-danger" onclick="setRoomMode('bedroom', 0)"><i class="fa-solid fa-ban"></i> إيقاف</button>
+          <button class="btn-accent" onclick="setRoomMode('bedroom', -1)"><i class="fa-solid fa-wand-magic-sparkles"></i> تلقائي</button>
+        </div>
+      </section>
+
+      <!-- المعيشة -->
+      <section class="card">
+        <div>
+          <div class="card-head">
+            <h2><i class="fa-solid fa-couch"></i> غرفة المعيشة</h2>
+            <span id="livBadge" class="badge ok"><i class="fa-solid fa-temperature-low"></i> طبيعي (&lt; 30°C)</span>
+          </div>
+          <div class="metrics">
+            <div class="metric"><span>درجة الحرارة</span><strong id="livTemp">24.0 °C</strong></div>
+            <div class="metric"><span>الليد والإنذار</span><strong id="livOut">OFF</strong></div>
+          </div>
+          <div class="slider-box">
+            <div class="slider-top">
+              <span>ضبط / محاكاة الحرارة</span>
+              <strong id="livSliderVal">24.0 °C</strong>
+            </div>
+            <input id="livSlider" type="range" min="15" max="45" step="0.5" value="24" oninput="onTempSlider(this.value)" />
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn-ok" onclick="setRoomMode('living', 1)"><i class="fa-solid fa-power-off"></i> تشغيل</button>
+          <button class="btn-danger" onclick="setRoomMode('living', 0)"><i class="fa-solid fa-ban"></i> إيقاف</button>
+          <button class="btn-accent" onclick="setRoomMode('living', -1)"><i class="fa-solid fa-wand-magic-sparkles"></i> تلقائي</button>
+        </div>
+      </section>
+
+      <!-- المكتب -->
+      <section class="card">
+        <div>
+          <div class="card-head">
+            <h2><i class="fa-solid fa-laptop-code"></i> المكتب</h2>
+            <span id="stdBadge" class="badge ok"><i class="fa-solid fa-gauge-high"></i> طبيعي (&le; 2500)</span>
+          </div>
+          <div class="metrics">
+            <div class="metric"><span>قراءة المقاومة</span><strong id="stdVal">0</strong></div>
+            <div class="metric"><span>الليد والإنذار</span><strong id="stdOut">OFF</strong></div>
+          </div>
+          <div class="slider-box">
+            <div class="slider-top">
+              <span>ضبط / محاكاة قراءة المكتب</span>
+              <strong id="stdSliderVal">0</strong>
+            </div>
+            <input id="stdSlider" type="range" min="0" max="4095" step="25" value="0" oninput="onStudySlider(this.value)" />
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn-ok" onclick="setRoomMode('study', 1)"><i class="fa-solid fa-power-off"></i> تشغيل</button>
+          <button class="btn-danger" onclick="setRoomMode('study', 0)"><i class="fa-solid fa-ban"></i> إيقاف</button>
+          <button class="btn-accent" onclick="setRoomMode('study', -1)"><i class="fa-solid fa-wand-magic-sparkles"></i> تلقائي</button>
+        </div>
+      </section>
+
+      <!-- المطبخ -->
+      <section class="card">
+        <div>
+          <div class="card-head">
+            <h2><i class="fa-solid fa-fire-burner"></i> المطبخ</h2>
+            <span id="kitBadge" class="badge ok"><i class="fa-solid fa-wind"></i> SAFE (&lt; 2200)</span>
+          </div>
+          <div class="metrics">
+            <div class="metric"><span>مستوى الغاز</span><strong id="kitGas">0</strong></div>
+            <div class="metric"><span>الإنذار / الليد</span><strong id="kitOut">OFF</strong></div>
+          </div>
+          <div class="slider-box">
+            <div class="slider-top">
+              <span>ضبط / محاكاة مستوى الغاز</span>
+              <strong id="kitSliderVal">0</strong>
+            </div>
+            <input id="kitSlider" type="range" min="0" max="4095" step="25" value="0" oninput="onGasSlider(this.value)" />
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn-ok" onclick="setRoomMode('kitchen', 1)"><i class="fa-solid fa-power-off"></i> تشغيل</button>
+          <button class="btn-danger" onclick="setRoomMode('kitchen', 0)"><i class="fa-solid fa-ban"></i> إيقاف</button>
+          <button class="btn-accent" onclick="setRoomMode('kitchen', -1)"><i class="fa-solid fa-wand-magic-sparkles"></i> تلقائي</button>
+        </div>
+      </section>
+
+      <!-- المدخل والباسورد والسيرفو -->
+      <section class="card door-card">
+        <div class="card-head">
+          <h2><i class="fa-solid fa-door-closed"></i> المدخل والباسورد وقفل السيرفو</h2>
+          <span id="doorBadge" class="badge"><i class="fa-solid fa-lock"></i> الباب: LOCKED</span>
+        </div>
+
+        <div class="door-grid">
+          <div>
+            <div class="pw-screen">
+              <div>
+                <small style="color: var(--muted); display: block;"><i class="fa-solid fa-key"></i> إدخال الباسورد (الافتراضي 1234):</small>
+                <span id="pwDigits" class="pw-digits">----</span>
+              </div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button class="btn-ok" onclick="setDoorState(true)"><i class="fa-solid fa-lock-open"></i> فتح</button>
+                <button class="btn-danger" onclick="setDoorState(false)"><i class="fa-solid fa-lock"></i> قفل</button>
+              </div>
+            </div>
+
+            <div class="keypad">
+              <button onclick="pressNum('1')">1</button>
+              <button onclick="pressNum('2')">2</button>
+              <button onclick="pressNum('3')">3</button>
+              <button onclick="pressNum('4')">4</button>
+              <button onclick="pressNum('5')">5</button>
+              <button onclick="pressNum('6')">6</button>
+              <button onclick="pressNum('7')">7</button>
+              <button onclick="pressNum('8')">8</button>
+              <button onclick="pressNum('9')">9</button>
+              <button class="btn-warn" onclick="clearCode()"><i class="fa-solid fa-delete-left"></i> مسح (#)</button>
+              <button onclick="pressNum('0')">0</button>
+              <button class="btn-accent" onclick="submitCode()"><i class="fa-solid fa-check"></i> إرسال</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="metrics">
+              <div class="metric"><span>حالة الباب</span><strong id="doorStateLbl">LOCKED</strong></div>
+              <div class="metric"><span>حالة التنبيه</span><strong id="doorStatusLbl">Ready</strong></div>
+            </div>
+            <div class="actions" style="margin-bottom: 10px;">
+              <button class="btn-accent" onclick="triggerPirPrompt()"><i class="fa-solid fa-bell"></i> محاكاة حركة المدخل</button>
+              <button onclick="clearConsole()"><i class="fa-solid fa-trash"></i> مسح السجل</button>
+            </div>
+            <div id="consoleBox" class="console"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const TEMP_LIMIT = 30.0;
+    const STUDY_LIMIT = 2500;
+    const GAS_LIMIT = 2200;
+    const CORRECT_PW = "1234";
+
+    const state = {
+      theme: "night",
+      liveMqtt: false,
+      lastMqttAt: 0,
+      emergency: false,
+      bedMotion: false,
+      bedOut: "OFF",
+      livTemp: 24.0,
+      livOut: "OFF",
+      stdVal: 0,
+      stdOut: "OFF",
+      kitGas: 0,
+      kitOut: "OFF",
+      doorOpen: false,
+      doorStatus: "Ready",
+      roomModes: { bedroom: -1, living: -1, study: -1, kitchen: -1 }
+    };
+
+    let enteredPw = "";
+    let doorTimer = null;
+
+    const mqttClient = mqtt.connect("wss://broker.hivemq.com:8884/mqtt", {
+      clientId: "SmartHomeUI_" + Math.floor(Math.random() * 9000 + 1000),
+      clean: true,
+      reconnectPeriod: 4000
+    });
+
+    function logLine(text, isLive = false) {
+      const box = document.getElementById("consoleBox");
+      const ts = new Date().toLocaleTimeString();
+      const tag = isLive ? `<span class="live-tag">[LIVE]</span> ` : "";
+      box.innerHTML += `<div>[${ts}] ${tag}${text}</div>`;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function clearConsole() {
+      document.getElementById("consoleBox").innerHTML = "";
+    }
+
+    function publishMqtt(topic, payload, retain = false) {
+      if (mqttClient && mqttClient.connected) {
+        mqttClient.publish(topic, String(payload), { retain });
+        logLine(`PUB ${topic} -> ${payload}`, true);
+      } else {
+        logLine(`LOCAL ${topic} -> ${payload}`, false);
+      }
+    }
+
+    function setThemeMode(mode) {
+      state.theme = mode;
+      document.documentElement.setAttribute("data-theme", mode);
+      document.getElementById("btnDay").classList.toggle("active", mode === "day");
+      document.getElementById("btnNight").classList.toggle("active", mode === "night");
+      publishMqtt("smarthome/system/mode", mode.toUpperCase(), true);
+    }
+
+    function recomputeDerivedStates() {
+      const livAlert = state.livTemp >= TEMP_LIMIT;
+      const stdAlert = state.stdVal > STUDY_LIMIT;
+      const kitAlert = state.kitGas >= GAS_LIMIT;
+
+      state.bedOut = evalRoomOutput("bedroom", state.bedMotion) ? "ON" : "OFF";
+      state.livOut = evalRoomOutput("living", livAlert) ? "ON (ALERT)" : "OFF";
+      state.stdOut = evalRoomOutput("study", stdAlert) ? "ON (ALERT)" : "OFF";
+      state.kitOut = evalRoomOutput("kitchen", kitAlert) ? "ON (ALERT)" : "OFF";
+
+      if (!state.emergency) {
+        state.emergency = livAlert || kitAlert;
+      }
+    }
+
+    function evalRoomOutput(room, autoCondition) {
+      const m = state.roomModes[room];
+      if (m === 1) return true;
+      if (m === 0) return false;
+      return Boolean(autoCondition);
+    }
+
+    function renderUI() {
+      const mqttBadge = document.getElementById("mqttBadge");
+      const now = Date.now();
+      const espRecentlyHeard = (now - state.lastMqttAt) < 12000;
+
+      if (mqttClient.connected && espRecentlyHeard) {
+        mqttBadge.innerHTML = `<i class="fa-solid fa-wifi"></i> MQTT: متصل ومباشر`;
+        mqttBadge.className = "badge ok";
+        document.getElementById("sourceHint").textContent = "القراءات حية من الـ ESP32 عبر MQTT";
+      } else if (mqttClient.connected) {
+        mqttBadge.innerHTML = `<i class="fa-solid fa-wifi"></i> MQTT: متصل (بانتظار ESP32)`;
+        mqttBadge.className = "badge warn";
+        document.getElementById("sourceHint").textContent = "متصل بالبروكر — يمكنك اختبار القيم وتغييرها مباشرة";
+      } else {
+        mqttBadge.innerHTML = `<i class="fa-solid fa-wifi"></i> MQTT: وضع محاكاة محلي`;
+        mqttBadge.className = "badge";
+        document.getElementById("sourceHint").textContent = "وضع محاكاة حي — حرك السلايدر أو اكتب الباسورد لاختبار التفاعل";
+      }
+
+      const emergBadge = document.getElementById("emergBadge");
+      emergBadge.innerHTML = state.emergency
+        ? `<i class="fa-solid fa-triangle-exclamation"></i> النظام: طوارئ`
+        : `<i class="fa-solid fa-shield-check"></i> النظام: طبيعي`;
+      emergBadge.className = state.emergency ? "badge danger" : "badge ok";
+
+      // النوم
+      document.getElementById("bedMotion").textContent = state.bedMotion ? "DETECTED" : "NONE";
+      document.getElementById("bedOut").textContent = state.bedOut;
+      const bedBadge = document.getElementById("bedBadge");
+      bedBadge.innerHTML = state.bedMotion
+        ? `<i class="fa-solid fa-person-walking"></i> حركة`
+        : `<i class="fa-solid fa-check"></i> مستقر`;
+      bedBadge.className = state.bedMotion ? "badge warn" : "badge ok";
+
+      // المعيشة
+      const livAlert = state.livTemp >= TEMP_LIMIT;
+      document.getElementById("livTemp").textContent = `${state.livTemp.toFixed(1)} °C`;
+      document.getElementById("livSliderVal").textContent = `${state.livTemp.toFixed(1)} °C`;
+      document.getElementById("livOut").textContent = state.livOut;
+      const livBadge = document.getElementById("livBadge");
+      livBadge.innerHTML = livAlert
+        ? `<i class="fa-solid fa-temperature-high"></i> حرارة مرتفعة!`
+        : `<i class="fa-solid fa-temperature-low"></i> طبيعي (< 30°C)`;
+      livBadge.className = livAlert ? "badge danger" : "badge ok";
+
+      // المكتب
+      const stdAlert = state.stdVal > STUDY_LIMIT;
+      document.getElementById("stdVal").textContent = String(state.stdVal);
+      document.getElementById("stdSliderVal").textContent = String(state.stdVal);
+      document.getElementById("stdOut").textContent = state.stdOut;
+      const stdBadge = document.getElementById("stdBadge");
+      stdBadge.innerHTML = stdAlert
+        ? `<i class="fa-solid fa-triangle-exclamation"></i> تجاوز الحد!`
+        : `<i class="fa-solid fa-gauge-high"></i> طبيعي (≤ 2500)`;
+      stdBadge.className = stdAlert ? "badge danger" : "badge ok";
+
+      // المطبخ
+      const kitAlert = state.kitGas >= GAS_LIMIT;
+      document.getElementById("kitGas").textContent = String(state.kitGas);
+      document.getElementById("kitSliderVal").textContent = String(state.kitGas);
+      document.getElementById("kitOut").textContent = state.kitOut;
+      const kitBadge = document.getElementById("kitBadge");
+      kitBadge.innerHTML = kitAlert
+        ? `<i class="fa-solid fa-fire"></i> خطر غاز!`
+        : `<i class="fa-solid fa-wind"></i> SAFE (< 2200)`;
+      kitBadge.className = kitAlert ? "badge danger" : "badge ok";
+
+      // المدخل
+      const dLbl = state.doorOpen ? "UNLOCKED" : "LOCKED";
+      document.getElementById("doorStateLbl").textContent = dLbl;
+      document.getElementById("doorStatusLbl").textContent = state.doorStatus;
+      const doorBadge = document.getElementById("doorBadge");
+      doorBadge.innerHTML = state.doorOpen
+        ? `<i class="fa-solid fa-lock-open"></i> الباب: ${dLbl}`
+        : `<i class="fa-solid fa-lock"></i> الباب: ${dLbl}`;
+      doorBadge.className = state.doorOpen ? "badge ok" : "badge";
+
+      document.getElementById("pwDigits").textContent = enteredPw.length ? enteredPw : "----";
+    }
+
+    function setRoomMode(room, mode) {
+      state.roomModes[room] = mode;
+      if (mode === -1) {
+        publishMqtt(`smarthome/${room}/light/auto`, "AUTO");
+      } else {
+        publishMqtt(`smarthome/${room}/light/set`, mode === 1 ? "ON" : "OFF");
+      }
+      recomputeDerivedStates();
+      renderUI();
+    }
+
+    function simulateMotionToggle() {
+      state.bedMotion = !state.bedMotion;
+      recomputeDerivedStates();
+      renderUI();
+    }
+
+    function onTempSlider(val) {
+      state.livTemp = parseFloat(val);
+      recomputeDerivedStates();
+      renderUI();
+    }
+
+    function onStudySlider(val) {
+      state.stdVal = parseInt(val, 10);
+      recomputeDerivedStates();
+      renderUI();
+    }
+
+    function onGasSlider(val) {
+      state.kitGas = parseInt(val, 10);
+      recomputeDerivedStates();
+      renderUI();
+    }
+
+    function toggleEmergency(active) {
+      state.emergency = active;
+      publishMqtt("smarthome/system/emergency/set", active ? "ALERT" : "NORMAL", true);
+      renderUI();
+    }
+
+    function pressNum(digit) {
+      if (enteredPw.length < 8) {
+        enteredPw += digit;
+        publishMqtt("smarthome/entrance/keypad", digit);
+        renderUI();
+      }
+    }
+
+    function clearCode() {
+      enteredPw = "";
+      publishMqtt("smarthome/entrance/keypad", "#");
+      renderUI();
+    }
+
+    function submitCode() {
+      if (!enteredPw.length) return;
+      const attempt = enteredPw;
+      publishMqtt("smarthome/entrance/password/set", attempt);
+
+      if (attempt === CORRECT_PW) {
+        setDoorState(true);
+      } else {
+        state.doorStatus = "Wrong PW";
+        logLine(`Wrong password attempt: ${attempt}`, false);
+      }
+      enteredPw = "";
+      renderUI();
+    }
+
+    function setDoorState(open) {
+      state.doorOpen = open;
+      state.doorStatus = open ? "Unlocked" : "Locked";
+      publishMqtt("smarthome/entrance/door/set", open ? "UNLOCK" : "LOCK");
+
+      if (doorTimer) clearTimeout(doorTimer);
+      if (open) {
+        doorTimer = setTimeout(() => {
+          state.doorOpen = false;
+          state.doorStatus = "Locked";
+          renderUI();
+        }, 5000);
+      }
+      renderUI();
+    }
+
+    function triggerPirPrompt() {
+      state.doorStatus = "Enter PW";
+      publishMqtt("smarthome/entrance/prompt", "1");
+      renderUI();
+    }
+
+    mqttClient.on("connect", () => {
+      mqttClient.subscribe("smarthome/#");
+      logLine("Connected to MQTT broker", true);
+      renderUI();
+    });
+
+    mqttClient.on("close", () => renderUI());
+    mqttClient.on("error", () => renderUI());
+
+    mqttClient.on("message", (topic, payload) => {
+      const msg = payload.toString().trim();
+      state.lastMqttAt = Date.now();
+      logLine(`SUB ${topic} <= ${msg}`, true);
+
+      if (topic === "smarthome/bedroom/motion") {
+        state.bedMotion = (msg === "DETECTED" || msg === "1" || msg === "ON");
+      } else if (topic === "smarthome/bedroom/out") {
+        state.bedOut = msg;
+      } else if (topic === "smarthome/living/temp") {
+        const parsed = parseFloat(msg);
+        if (!Number.isNaN(parsed)) {
+          state.livTemp = parsed;
+          document.getElementById("livSlider").value = String(parsed);
+        }
+      } else if (topic === "smarthome/living/out") {
+        state.livOut = msg;
+      } else if (topic === "smarthome/study/level") {
+        const parsed = parseInt(msg, 10);
+        if (!Number.isNaN(parsed)) {
+          state.stdVal = parsed;
+          document.getElementById("stdSlider").value = String(parsed);
+        }
+      } else if (topic === "smarthome/study/out") {
+        state.stdOut = msg;
+      } else if (topic === "smarthome/kitchen/gas") {
+        const parsed = parseInt(msg, 10);
+        if (!Number.isNaN(parsed)) {
+          state.kitGas = parsed;
+          document.getElementById("kitSlider").value = String(parsed);
+        }
+      } else if (topic === "smarthome/kitchen/out") {
+        state.kitOut = msg;
+      } else if (topic === "smarthome/entrance/door") {
+        state.doorOpen = (msg === "UNLOCKED" || msg === "OPEN");
+      } else if (topic === "smarthome/entrance/status") {
+        state.doorStatus = msg;
+      } else if (topic === "smarthome/system/emergency") {
+        state.emergency = (msg === "ALERT");
+      }
+
+      renderUI();
+    });
+
+    setInterval(() => {
+      const isEspActive = (Date.now() - state.lastMqttAt) < 12000;
+      if (!isEspActive) {
+        const delta = ((Math.random() - 0.5) * 0.4);
+        state.livTemp = Math.min(45, Math.max(15, Number((state.livTemp + delta).toFixed(1))));
+        document.getElementById("livSlider").value = String(state.livTemp);
+        recomputeDerivedStates();
+      }
+      renderUI();
+    }, 2500);
+
+    recomputeDerivedStates();
+    renderUI();
+  </script>
+</body>
+</html>
